@@ -30,3 +30,15 @@ horário → jobs     ┘
 - `handlers` e `jobs` não têm regra de negócio; só chamam `services`.
 - `integrations` e `storage` não conhecem `services`.
 - Só `config` lê variáveis de ambiente.
+
+## Como executar
+
+Na raiz do projeto:
+
+```bash
+uv run instabot                # abre a janela
+uv run instabot nasa natgeo    # direto pelo terminal
+```
+
+Baixa até 5 reels de cada perfil público, os mais curtidos entre os 30 posts
+mais recentes, em `data/reels/<perfil>/`. Não usa login.

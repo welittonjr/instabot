@@ -1,5 +1,6 @@
 """Escolha e download dos melhores reels de um perfil."""
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,6 +15,14 @@ class Result:
     reels: list[Reel]
     # Preenchido se a busca parou antes do fim; os reels são os melhores até ali.
     warning: str | None = None
+
+
+def parse_username(value: str) -> str:
+    """Normaliza o nome do perfil (com ou sem @); lança ValueError se for inválido."""
+    name = value.strip().removeprefix("@").lower()
+    if not re.fullmatch(r"[a-z0-9_](?:[a-z0-9._]*[a-z0-9_])?", name):
+        raise ValueError(f"Perfil inválido: {value!r}")
+    return name
 
 
 def download_top_reels(client: InstagramClient, username: str, folder: Path) -> Result:
