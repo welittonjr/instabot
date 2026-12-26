@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Bot"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "instaloader>=4.16.1",
+]
 
 [dependency-groups]
 dev = ["pytest"]
