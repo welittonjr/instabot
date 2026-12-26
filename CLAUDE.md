@@ -4,18 +4,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Estado atual
 
-Bot em Python (>= 3.12), ainda só com o esqueleto: os pacotes em `src/instabot/` contêm apenas `__init__.py` com docstrings. Não há ponto de entrada, dependências de runtime nem linter configurado. A documentação e as docstrings são em português.
+Bot em Python (>= 3.12) que baixa os reels mais curtidos de perfis públicos do Instagram, até 5 por perfil, com o `instaloader`. Tem janela (Tkinter) e uso pelo terminal. `jobs`, `storage` e `config` ainda contêm só `__init__.py` com docstrings. Não há linter configurado. A documentação, as docstrings e as mensagens ao usuário são em português.
 
 ## Comandos
 
 ```bash
 uv sync                                        # cria .venv e instala o pacote (editável) + pytest
+uv run instabot                                # abre a janela
+uv run instabot nasa natgeo                    # baixa pelo terminal (acessa o Instagram)
 uv run pytest                                  # todos os testes
 uv run pytest tests/unit/test_x.py::test_nome  # um único teste
 uv build                                       # gera sdist e wheel em dist/ (hatchling)
 ```
 
-Enquanto não houver testes, `uv run pytest` termina com código 5 ("no tests ran"); isso não é uma falha de configuração.
+Os testes não acessam a rede: usam um cliente falso no lugar de `InstagramClient`. A janela não tem testes automáticos.
 
 ## Arquitetura
 
@@ -25,13 +27,26 @@ evento  → handlers ┐
 horário → jobs     ┘
 ```
 
+`__main__.py` monta as camadas: com perfis nos argumentos, chama o serviço direto; sem argumentos, abre `handlers/gui.py`. Os dois caminhos usam `download_top_reels` (`services/reels.py`), que recebe os posts de `InstagramClient` (`integrations/instagram.py`).
+
 Regras de dependência entre as camadas:
 
 - `handlers` (mensagens, comandos, eventos) e `jobs` (tarefas agendadas) não têm regra de negócio; só chamam `services`.
 - `services` concentra as regras do bot: o que fazer e o que responder.
 - `integrations` (clientes de APIs externas) e `storage` (leitura e gravação de dados) não conhecem `services`.
-- Só `config` lê variáveis de ambiente. As variáveis esperadas ficam em `.env.example` (hoje, `BOT_TOKEN`).
+- Só `config` lê variáveis de ambiente. As variáveis esperadas ficam em `.env.example` (hoje, só `BOT_TOKEN`, que nenhum código usa).
 
 O projeto usa src layout: importe `instabot.…`, nunca `src.instabot.…`.
 
-`data/` guarda o banco local e arquivos gerados, e fica fora do git (exceto `.gitkeep`).
+`data/` guarda os arquivos gerados (vídeos em `data/reels/<perfil>/`) e fica fora do git (exceto `.gitkeep`). O caminho é relativo ao diretório atual, então execute o bot na raiz do projeto.
+
+## Acesso ao Instagram
+
+- **Sem login.** O login foi implementado e removido por decisão do usuário; não o reintroduza sem que ele peça.
+- Sem login, `Profile.get_reels()` responde 401 e as visualizações vêm vazias. Por isso o cliente usa `get_posts()`, filtra os vídeos e o serviço ordena por curtidas.
+- Cada post examinado custa uma requisição, com pausas do instaloader: 30 posts (`MAX_POSTS`) levam cerca de 1min30. Aumentar esse número eleva o risco de bloqueio temporário.
+- `max_connection_attempts=1` é intencional: não insistir quando o Instagram limita o acesso. Se a busca parar no meio, o serviço usa o que já encontrou e devolve um aviso em `Result.warning`.
+
+## Janela
+
+O download roda em uma thread separada, e o Tkinter só pode ser usado na thread principal. A thread manda mensagens por uma fila, lida por `App._poll`; nunca altere widgets em `App._work`.
