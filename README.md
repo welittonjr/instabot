@@ -21,8 +21,16 @@ uv run instabot                # abre a janela
 uv run instabot nasa natgeo    # direto pelo terminal
 ```
 
-Na janela, digite um ou mais perfis (separados por espaço ou vírgula) e clique
-em **Baixar reels**. Fechar a janela interrompe o download.
+A janela tem uma aba por etapa:
+
+- **Coletar**: digite um ou mais perfis (separados por espaço ou vírgula) e clique
+  em **Coletar**.
+- **Cortes**: mede a duração e o ritmo de cortes dos vídeos baixados.
+- **Fala**: transcreve os vídeos. Clique em um deles para ler o texto completo.
+- **Gancho**: ainda não disponível.
+
+Clique no título de uma coluna para ordenar. Roda uma tarefa por vez, e fechar a
+janela a interrompe; o que já foi salvo é mantido.
 
 Os vídeos ficam em `data/reels/<perfil>/`, com o nome `<data>_<código>.mp4`.
 Os que já estão na pasta não são baixados de novo.

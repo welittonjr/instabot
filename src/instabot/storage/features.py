@@ -16,6 +16,37 @@ class Video:
     file: Path
 
 
+@dataclass(frozen=True)
+class ReelResult:
+    """Números de um reel e, se houver, o resultado de uma etapa."""
+
+    shortcode: str
+    username: str
+    posted_at: str
+    likes: int | None
+    comments: int | None
+    caption: str | None
+    grupo: str | None
+    file: Path | None
+    data: dict | None
+
+
+def list_results(db: Path, stage: str | None = None) -> list[ReelResult]:
+    """Lista os reels, dos mais aos menos curtidos; com stage, só os baixados, com o resultado dela."""
+    query = """
+        SELECT r.shortcode, r.username, r.posted_at, r.likes, r.comments, r.caption, r.grupo, r.file, f.dados
+        FROM reels r LEFT JOIN features f ON f.shortcode = r.shortcode AND f.etapa = ?
+    """
+    if stage:
+        query += " WHERE r.file IS NOT NULL"
+    query += " ORDER BY r.username, r.likes DESC"
+    with connect(db) as conn:
+        rows = conn.execute(query, [stage]).fetchall()
+    return [
+        ReelResult(*row[:7], Path(row[7]) if row[7] else None, json.loads(row[8]) if row[8] else None) for row in rows
+    ]
+
+
 def pending_videos(db: Path, stage: str, version: int, usernames: Collection[str] = ()) -> list[Video]:
     """Lista os vídeos baixados sem a etapa nesta versão; sem usernames, de todos os perfis."""
     query = """

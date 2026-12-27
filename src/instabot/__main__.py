@@ -2,12 +2,13 @@
 
 import argparse
 import sys
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from instabot.integrations.ffmpeg import ToolMissingError
 from instabot.integrations.instagram import InstagramClient, InstagramError
 from instabot.integrations.whisper import Transcriber
-from instabot.services.analysis import analyze, build_stages
+from instabot.services.analysis import Stage, analyze, build_stages
 from instabot.services.reels import MAX_REELS, collect_reels, describe, parse_username
 
 REELS_DIR = Path("data") / "reels"
@@ -22,6 +23,11 @@ def username(value: str) -> str:
         raise argparse.ArgumentTypeError(str(err)) from err
 
 
+def make_stages(notify: Callable[[str], None]) -> Sequence[Stage]:
+    """Monta as etapas da análise com um transcritor novo."""
+    return build_stages(Transcriber(notify))
+
+
 def open_window(client: InstagramClient) -> None:
     """Abre a interface gráfica."""
     # Importado aqui para o uso pelo terminal não depender do Tkinter.
@@ -30,9 +36,9 @@ def open_window(client: InstagramClient) -> None:
 
         from instabot.handlers import gui
     except ImportError:
-        sys.exit("Tkinter não encontrado. Use: instabot perfil1 perfil2")
+        sys.exit("Tkinter não encontrado. Use: instabot perfil1 perfil2 ou instabot --analisar")
     try:
-        gui.run(client, REELS_DIR, DB_PATH)
+        gui.run(client, REELS_DIR, DB_PATH, make_stages)
     except tkinter.TclError as err:
         sys.exit(f"Não foi possível abrir a janela: {err}")
 
@@ -40,7 +46,7 @@ def open_window(client: InstagramClient) -> None:
 def run_analysis(usernames: list[str]) -> None:
     """Analisa os vídeos já baixados e termina com código 1 se algum falhar."""
     total = failures = 0
-    stages = build_stages(Transcriber(notify=lambda message: print(message, flush=True)))
+    stages = make_stages(lambda message: print(message, flush=True))
     try:
         for outcome in analyze(DB_PATH, stages, usernames):
             total += 1

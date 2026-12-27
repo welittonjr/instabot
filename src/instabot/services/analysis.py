@@ -7,7 +7,7 @@ from pathlib import Path
 
 from instabot.integrations import ffmpeg
 from instabot.integrations.whisper import MODEL, Transcriber, Transcription, TranscriptionError
-from instabot.storage.features import Video, load_feature, pending_videos, save_feature
+from instabot.storage.features import ReelResult, Video, list_results, load_feature, pending_videos, save_feature
 
 # Calibrados com contagem visual; veja docs/specs/02-duracao-e-cortes.md.
 # Ao mudar qualquer um, suba a versão da etapa "cortes".
@@ -88,6 +88,27 @@ def build_stages(transcriber: Transcriber) -> tuple[Stage, ...]:
         Stage("cortes", 1, _extract_cuts),
         Stage("fala", 2, extract_speech, requires="cortes"),
     )
+
+
+def select_stage(stages: Sequence[Stage], name: str) -> list[Stage]:
+    """Devolve a etapa pedida, precedida das que ela exige."""
+    by_name = {stage.name: stage for stage in stages}
+    selected: list[Stage] = []
+    required: str | None = name
+    while required:
+        selected.insert(0, by_name[required])
+        required = by_name[required].requires
+    return selected
+
+
+def count_pending(db: Path, stages: Sequence[Stage], usernames: Collection[str] = ()) -> int:
+    """Conta quantas análises faltam, somando as etapas."""
+    return sum(len(pending_videos(db, stage.name, stage.version, usernames)) for stage in stages)
+
+
+def results(db: Path, stage: str | None = None) -> list[ReelResult]:
+    """Lista os reels coletados ou, com stage, os vídeos baixados e o resultado dela."""
+    return list_results(db, stage)
 
 
 def analyze(db: Path, stages: Sequence[Stage], usernames: Collection[str] = ()) -> Iterator[Outcome]:

@@ -22,7 +22,7 @@ uv run pytest tests/unit/test_x.py::test_nome  # um único teste
 uv build                                       # gera sdist e wheel em dist/ (hatchling)
 ```
 
-Os testes não acessam a rede: usam um cliente falso no lugar de `InstagramClient`. A janela não tem testes automáticos.
+Os testes não acessam a rede: usam um cliente falso no lugar de `InstagramClient`. Da janela, só a formatação dos valores tem teste automático.
 
 ## Arquitetura
 
@@ -57,4 +57,6 @@ O projeto usa src layout: importe `instabot.…`, nunca `src.instabot.…`.
 
 ## Janela
 
-O download roda em uma thread separada, e o Tkinter só pode ser usado na thread principal. A thread manda mensagens por uma fila, lida por `App._poll`; nunca altere widgets em `App._work`.
+`handlers/gui.py` tem uma aba por etapa: `CollectTab` para a coleta e `StageTab` para as análises. Para uma etapa nova, defina as colunas da tabela e crie outra `StageTab` em `App`; o nome dela deve ser o mesmo de `build_stages`.
+
+As tarefas rodam em uma thread separada, uma por vez (`App.run_task`), e o Tkinter só pode ser usado na thread principal. A thread manda mensagens por uma fila, lida por `App._poll`; nunca altere widgets em `App._work` nem nas funções `work` das abas.

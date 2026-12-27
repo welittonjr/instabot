@@ -8,7 +8,17 @@ import pytest
 from instabot import __main__ as cli
 from instabot.integrations import ffmpeg
 from instabot.integrations.whisper import Transcriber, Transcription, TranscriptionError, Word, join_hyphens
-from instabot.services.analysis import Stage, analyze, build_stages, cut_metrics, group_cuts, speech_metrics
+from instabot.services.analysis import (
+    Stage,
+    analyze,
+    build_stages,
+    count_pending,
+    cut_metrics,
+    group_cuts,
+    results,
+    select_stage,
+    speech_metrics,
+)
 from instabot.storage.reels import ReelRow, save_reels, set_file
 
 
@@ -207,3 +217,24 @@ def test_falha_na_gpu_continua_na_cpu(monkeypatch, tmp_path):
     assert transcriber.transcribe(tmp_path / "b.mp4") == SPEECH
     assert loads == ["cpu"]
     assert len(messages) == 1 and "CPU" in messages[0]
+
+
+def test_escolher_uma_etapa_inclui_a_que_ela_exige():
+    stages = build_stages(FakeTranscriber())
+    assert [s.name for s in select_stage(stages, "cortes")] == ["cortes"]
+    assert [s.name for s in select_stage(stages, "fala")] == ["cortes", "fala"]
+
+
+def test_contagem_de_pendentes(db):
+    stages = [stage()]
+    assert (count_pending(db, stages), count_pending(db, stages, ["bia"])) == (2, 1)
+    run(db, stages, ["bia"])
+    assert (count_pending(db, stages), count_pending(db, stages, ["bia"])) == (1, 0)
+
+
+def test_resultados_por_etapa(db):
+    run(db, [stage()], ["bia"])
+    assert [r.shortcode for r in results(db)] == ["a", "b", "c"]
+    by_code = {r.shortcode: r.data for r in results(db, "cortes")}
+    assert by_code == {"a": None, "b": {"nome": "b.mp4"}}  # c não foi baixado
+    assert all(r.data is None for r in results(db, "fala"))
