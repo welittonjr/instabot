@@ -5,9 +5,10 @@ import sys
 from pathlib import Path
 
 from instabot.integrations.instagram import InstagramClient, InstagramError
-from instabot.services.reels import MAX_REELS, download_top_reels, parse_username
+from instabot.services.reels import MAX_REELS, collect_reels, describe, parse_username
 
 REELS_DIR = Path("data") / "reels"
+DB_PATH = Path("data") / "instabot.db"
 
 
 def username(value: str) -> str:
@@ -28,7 +29,7 @@ def open_window(client: InstagramClient) -> None:
     except ImportError:
         sys.exit("Tkinter não encontrado. Use: instabot perfil1 perfil2")
     try:
-        gui.run(client, REELS_DIR)
+        gui.run(client, REELS_DIR, DB_PATH)
     except tkinter.TclError as err:
         sys.exit(f"Não foi possível abrir a janela: {err}")
 
@@ -37,7 +38,10 @@ def main() -> None:
     """Inicia o bot."""
     parser = argparse.ArgumentParser(
         prog="instabot",
-        description=f"Baixa os reels mais curtidos de perfis públicos (até {MAX_REELS} de cada).",
+        description=(
+            "Salva os números dos reels recentes de perfis públicos e baixa "
+            f"os {MAX_REELS} mais e os {MAX_REELS} menos curtidos de cada."
+        ),
     )
     parser.add_argument("perfis", nargs="*", type=username, help="ex.: nasa natgeo; sem perfis, abre a janela")
     args = parser.parse_args()
@@ -50,16 +54,13 @@ def main() -> None:
     for name in dict.fromkeys(args.perfis):
         print(f"@{name}: buscando reels...", flush=True)
         try:
-            result = download_top_reels(client, name, REELS_DIR)
+            result = collect_reels(client, name, REELS_DIR, DB_PATH)
         except InstagramError as err:
             failed = True
             print(f"@{name}: falhou: {err}", file=sys.stderr)
             continue
-        if result.warning:
-            print(f"@{name}: busca incompleta: {result.warning}", file=sys.stderr)
-        for reel in result.reels:
-            print(f"  {reel.likes} curtidas  https://www.instagram.com/reel/{reel.shortcode}/")
-        print(f"@{name}: {len(result.reels)} reel(s) em {REELS_DIR / name}")
+        failed = failed or bool(result.failures)
+        print("\n".join(describe(result, name)), flush=True)
     if failed:
         sys.exit(1)
 

@@ -8,14 +8,15 @@ from pathlib import Path
 from tkinter import ttk
 
 from instabot.integrations.instagram import InstagramClient, InstagramError
-from instabot.services.reels import MAX_REELS, download_top_reels, parse_username
+from instabot.services.reels import MAX_REELS, collect_reels, describe, parse_username
 
 
 class App:
-    def __init__(self, root: tk.Tk, client: InstagramClient, folder: Path) -> None:
+    def __init__(self, root: tk.Tk, client: InstagramClient, folder: Path, db: Path) -> None:
         self.root = root
         self._client = client
         self._folder = folder
+        self._db = db
         # O Tkinter só pode ser usado na thread principal; o download manda
         # as mensagens por esta fila. None indica o fim.
         self._messages: queue.Queue[str | None] = queue.Queue()
@@ -38,7 +39,7 @@ class App:
         self.button = ttk.Button(frame, text="Baixar reels", command=self.start)
         self.button.grid(row=1, column=1, padx=(8, 0))
         ttk.Label(
-            frame, text=f"Até {MAX_REELS} reels por perfil, os mais curtidos entre os posts recentes."
+            frame, text=f"Baixa os {MAX_REELS} mais e os {MAX_REELS} menos curtidos entre os posts recentes."
         ).grid(row=2, column=0, columnspan=2, sticky="w")
         self.progress = ttk.Progressbar(frame, mode="indeterminate")
         self.progress.grid(row=3, column=0, columnspan=2, sticky="ew", pady=8)
@@ -75,15 +76,11 @@ class App:
             for name in names:
                 send(f"@{name}: buscando reels (pode levar alguns minutos)...")
                 try:
-                    result = download_top_reels(self._client, name, self._folder)
+                    result = collect_reels(self._client, name, self._folder, self._db)
                 except InstagramError as err:
                     send(f"@{name}: falhou: {err}")
                     continue
-                if result.warning:
-                    send(f"@{name}: busca incompleta: {result.warning}")
-                for reel in result.reels:
-                    send(f"   {reel.likes} curtidas - {reel.shortcode}")
-                send(f"@{name}: {len(result.reels)} reel(s) em {self._folder / name}")
+                send("\n".join(describe(result, name)))
         except Exception as err:  # sem isto a janela ficaria ocupada para sempre
             send(f"Erro inesperado: {err!r}")
         finally:
@@ -117,8 +114,8 @@ class App:
             self._write(f"Abra a pasta manualmente: {self._folder.resolve()}")
 
 
-def run(client: InstagramClient, folder: Path) -> None:
+def run(client: InstagramClient, folder: Path, db: Path) -> None:
     """Abre a janela e espera até ela ser fechada."""
     root = tk.Tk(className="instabot")
-    App(root, client, folder)
+    App(root, client, folder, db)
     root.mainloop()

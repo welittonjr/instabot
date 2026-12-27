@@ -4,7 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Estado atual
 
-Bot em Python (>= 3.12) que baixa os reels mais curtidos de perfis públicos do Instagram, até 5 por perfil, com o `instaloader`. Tem janela (Tkinter) e uso pelo terminal. `jobs`, `storage` e `config` ainda contêm só `__init__.py` com docstrings. Não há linter configurado. A documentação, as docstrings e as mensagens ao usuário são em português.
+Bot em Python (>= 3.12) que salva os números dos reels recentes de perfis públicos do Instagram e baixa os 5 mais e os 5 menos curtidos de cada, com o `instaloader`. Tem janela (Tkinter) e uso pelo terminal. `jobs` e `config` ainda contêm só `__init__.py` com docstrings. Não há linter configurado. A documentação, as docstrings e as mensagens ao usuário são em português.
+
+## Specs
+
+O pipeline é desenvolvido por specs em `docs/specs/`. Antes de trabalhar nele, leia `docs/specs/README.md`: ali estão o andamento, a ordem e as regras. Faça uma spec por vez.
 
 ## Comandos
 
@@ -27,7 +31,7 @@ evento  → handlers ┐
 horário → jobs     ┘
 ```
 
-`__main__.py` monta as camadas: com perfis nos argumentos, chama o serviço direto; sem argumentos, abre `handlers/gui.py`. Os dois caminhos usam `download_top_reels` (`services/reels.py`), que recebe os posts de `InstagramClient` (`integrations/instagram.py`).
+`__main__.py` monta as camadas: com perfis nos argumentos, chama o serviço direto; sem argumentos, abre `handlers/gui.py`. Os dois caminhos usam `collect_reels` (`services/reels.py`), que recebe os posts de `InstagramClient` (`integrations/instagram.py`) e grava em `storage/reels.py`; `describe` monta o resumo exibido pelos dois.
 
 Regras de dependência entre as camadas:
 
@@ -38,12 +42,13 @@ Regras de dependência entre as camadas:
 
 O projeto usa src layout: importe `instabot.…`, nunca `src.instabot.…`.
 
-`data/` guarda os arquivos gerados (vídeos em `data/reels/<perfil>/`) e fica fora do git (exceto `.gitkeep`). O caminho é relativo ao diretório atual, então execute o bot na raiz do projeto.
+`data/` guarda os arquivos gerados (vídeos em `data/reels/<perfil>/`, números em `data/instabot.db`) e fica fora do git (exceto `.gitkeep`). O caminho é relativo ao diretório atual, então execute o bot na raiz do projeto.
 
 ## Acesso ao Instagram
 
 - **Sem login.** O login foi implementado e removido por decisão do usuário; não o reintroduza sem que ele peça.
 - Sem login, `Profile.get_reels()` responde 401 e as visualizações vêm vazias. Por isso o cliente usa `get_posts()`, filtra os vídeos e o serviço ordena por curtidas.
+- O instaloader troca números ausentes por 0. `_count` lê o valor original em `post._node` (atributo privado: confira ao atualizar a biblioteca) para gravar `NULL`.
 - Cada post examinado custa uma requisição, com pausas do instaloader: 30 posts (`MAX_POSTS`) levam cerca de 1min30. Aumentar esse número eleva o risco de bloqueio temporário.
 - `max_connection_attempts=1` é intencional: não insistir quando o Instagram limita o acesso. Se a busca parar no meio, o serviço usa o que já encontrou e devolve um aviso em `Result.warning`.
 

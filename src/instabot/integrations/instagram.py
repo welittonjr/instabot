@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from itertools import islice
 from pathlib import Path
 
@@ -20,8 +21,54 @@ _ERRORS = (InstaloaderException, RequestException, KeyError, ValueError)
 @dataclass(frozen=True)
 class Reel:
     shortcode: str
-    likes: int
+    posted_at: datetime  # UTC
+    likes: int | None
+    comments: int | None
+    caption: str | None
+    duration_s: float | None
+    followers: int | None  # do perfil, na data da consulta
     post: instaloader.Post
+
+    @property
+    def filename(self) -> str:
+        """Nome do vídeo salvo; segue o filename_pattern de InstagramClient."""
+        return f"{self.posted_at:%Y-%m-%d}_{self.shortcode}.mp4"
+
+
+def _count(post: instaloader.Post, key: str, normalized: int | None) -> int | None:
+    """Lê um número do post; devolve None se ele for desconhecido.
+
+    O instaloader troca números ausentes por 0, então o valor original decide
+    se um 0 é real.
+    """
+    value = post._node.get(key)
+    if value is None:
+        value = normalized or None
+    return value if value is not None and value >= 0 else None
+
+
+def _to_reel(post: instaloader.Post, followers: int | None) -> Reel:
+    # Sem login, get_posts() já traz cada post completo: nada aqui gera requisição.
+    likes = None
+    if not post._node.get("like_and_view_counts_disabled"):
+        likes = _count(post, "like_count", post.likes)
+    return Reel(
+        shortcode=post.shortcode,
+        posted_at=post.date_utc.replace(tzinfo=UTC),
+        likes=likes,
+        comments=_count(post, "comment_count", post.comments),
+        caption=post.caption,
+        duration_s=post.video_duration,
+        followers=followers,
+        post=post,
+    )
+
+
+def _followers(profile: instaloader.Profile) -> int | None:
+    try:
+        return profile.followers
+    except KeyError:
+        return None
 
 
 class InstagramClient:
@@ -43,9 +90,10 @@ class InstagramClient:
         """Percorre os posts recentes do perfil e devolve só os vídeos."""
         try:
             profile = instaloader.Profile.from_username(self._loader.context, username)
+            followers = _followers(profile)
             for post in islice(profile.get_posts(), max_posts):
                 if post.is_video and post.video_url:
-                    yield Reel(post.shortcode, post.likes or 0, post)
+                    yield _to_reel(post, followers)
         except _ERRORS as err:
             raise InstagramError(str(err)) from err
 

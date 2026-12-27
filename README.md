@@ -1,7 +1,7 @@
 # instabot
 
-Baixa os reels mais curtidos de perfis públicos do Instagram, até 5 de cada
-perfil. Não usa login nem senha. Funciona por uma janela ou pelo terminal.
+Salva os números dos reels recentes de perfis públicos do Instagram e baixa os 5
+mais e os 5 menos curtidos de cada perfil, para comparação. Não usa login nem senha. Funciona por uma janela ou pelo terminal.
 
 ## Instalação
 
@@ -26,10 +26,14 @@ em **Baixar reels**. Fechar a janela interrompe o download.
 Os vídeos ficam em `data/reels/<perfil>/`, com o nome `<data>_<código>.mp4`.
 Os que já estão na pasta não são baixados de novo.
 
+Curtidas, comentários, legenda, duração, data e seguidores de todos os reels
+examinados ficam em `data/instabot.db` (SQLite). Uma nova coleta atualiza os números.
+
 ## Limitações
 
-- "Melhores" quer dizer mais curtidos: sem login, o Instagram não informa as
-  visualizações.
+- A comparação usa curtidas: sem login, o Instagram não informa as visualizações.
+- Reels com menos de 14 dias não entram nos menos curtidos, pois ainda ganham
+  curtidas. Com poucos reels, esse grupo pode ficar menor ou vazio.
 - Só entram na busca os 30 posts mais recentes do perfil, contando fotos. Os
   limites são `MAX_POSTS` e `MAX_REELS`, em `src/instabot/services/reels.py`.
 - Cada perfil pode levar um ou dois minutos.
@@ -46,12 +50,12 @@ instabot/
 ├── src/instabot/
 │   ├── __main__.py     # ponto de entrada: terminal ou janela
 │   ├── handlers/       # gui.py: a janela
-│   ├── services/       # reels.py: escolha dos melhores reels
+│   ├── services/       # reels.py: coleta e escolha dos reels
 │   ├── integrations/   # instagram.py: acesso ao Instagram (instaloader)
-│   ├── storage/        # leitura e gravação de dados (vazio)
+│   ├── storage/        # reels.py: números no SQLite
 │   ├── jobs/           # tarefas agendadas (vazio)
 │   └── config/         # configurações e segredos (vazio)
-├── data/               # vídeos baixados (fora do git)
+├── data/               # vídeos e banco (fora do git)
 └── tests/
     ├── unit/
     └── integration/    # vazio
