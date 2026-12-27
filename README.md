@@ -5,7 +5,8 @@ mais e os 5 menos curtidos de cada perfil, para comparação. Não usa login nem
 
 ## Instalação
 
-Requer [uv](https://docs.astral.sh/uv/) e Python 3.12 ou mais novo.
+Requer [uv](https://docs.astral.sh/uv/) e Python 3.12 ou mais novo. A análise dos
+vídeos requer também o `ffmpeg`.
 
 ```bash
 uv sync
@@ -29,6 +30,17 @@ Os que já estão na pasta não são baixados de novo.
 Curtidas, comentários, legenda, duração, data e seguidores de todos os reels
 examinados ficam em `data/instabot.db` (SQLite). Uma nova coleta atualiza os números.
 
+## Análise dos vídeos
+
+```bash
+uv run instabot --analisar          # todos os vídeos baixados
+uv run instabot --analisar nasa     # só os de um perfil
+```
+
+Mede a duração e o ritmo de cortes de cada vídeo e grava em `data/instabot.db`. Não
+acessa o Instagram e pula os vídeos já analisados. A contagem de cortes é
+aproximada: movimentos bruscos e telas divididas podem confundi-la.
+
 ## Limitações
 
 - A comparação usa curtidas: sem login, o Instagram não informa as visualizações.
@@ -50,9 +62,9 @@ instabot/
 ├── src/instabot/
 │   ├── __main__.py     # ponto de entrada: terminal ou janela
 │   ├── handlers/       # gui.py: a janela
-│   ├── services/       # reels.py: coleta e escolha dos reels
-│   ├── integrations/   # instagram.py: acesso ao Instagram (instaloader)
-│   ├── storage/        # reels.py: números no SQLite
+│   ├── services/       # reels.py: coleta; analysis.py: análise dos vídeos
+│   ├── integrations/   # instagram.py (instaloader) e ffmpeg.py
+│   ├── storage/        # números e características no SQLite
 │   ├── jobs/           # tarefas agendadas (vazio)
 │   └── config/         # configurações e segredos (vazio)
 ├── data/               # vídeos e banco (fora do git)

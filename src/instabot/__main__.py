@@ -4,7 +4,9 @@ import argparse
 import sys
 from pathlib import Path
 
+from instabot.integrations.ffmpeg import ToolMissingError
 from instabot.integrations.instagram import InstagramClient, InstagramError
+from instabot.services.analysis import analyze
 from instabot.services.reels import MAX_REELS, collect_reels, describe, parse_username
 
 REELS_DIR = Path("data") / "reels"
@@ -34,6 +36,25 @@ def open_window(client: InstagramClient) -> None:
         sys.exit(f"Não foi possível abrir a janela: {err}")
 
 
+def run_analysis(usernames: list[str]) -> None:
+    """Analisa os vídeos já baixados e termina com código 1 se algum falhar."""
+    total = failures = 0
+    try:
+        for outcome in analyze(DB_PATH, usernames):
+            total += 1
+            label = f"@{outcome.video.username} {outcome.video.shortcode}: {outcome.stage}"
+            if outcome.error:
+                failures += 1
+                print(f"{label}: falhou: {outcome.error}", file=sys.stderr)
+            else:
+                print(f"{label}: ok", flush=True)
+    except ToolMissingError as err:
+        sys.exit(str(err))
+    print(f"{total - failures} análise(s) salva(s), {failures} falha(s)." if total else "Nada a analisar.")
+    if failures:
+        sys.exit(1)
+
+
 def main() -> None:
     """Inicia o bot."""
     parser = argparse.ArgumentParser(
@@ -44,7 +65,14 @@ def main() -> None:
         ),
     )
     parser.add_argument("perfis", nargs="*", type=username, help="ex.: nasa natgeo; sem perfis, abre a janela")
+    parser.add_argument(
+        "--analisar", action="store_true",
+        help="analisa os vídeos já baixados, sem acessar o Instagram; sem perfis, analisa todos",
+    )
     args = parser.parse_args()
+    if args.analisar:
+        run_analysis(args.perfis)
+        return
 
     client = InstagramClient()
     if not args.perfis:
