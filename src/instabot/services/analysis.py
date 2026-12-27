@@ -6,7 +6,9 @@ from itertools import pairwise
 from pathlib import Path
 
 from instabot.integrations import ffmpeg
+from instabot.integrations.ollama import Vision, VisionError
 from instabot.integrations.whisper import MODEL, Transcriber, Transcription, TranscriptionError
+from instabot.services.hooks import FRAME_TIMES, classify_hook
 from instabot.storage.features import ReelResult, Video, list_results, load_feature, pending_videos, save_feature
 
 # Calibrados com contagem visual; veja docs/specs/02-duracao-e-cortes.md.
@@ -78,15 +80,19 @@ def _extract_cuts(path: Path, _required: dict) -> dict:
     return cut_metrics(ffmpeg.duration(path), group_cuts(ffmpeg.scene_changes(path, CUT_THRESHOLD)))
 
 
-def build_stages(transcriber: Transcriber) -> tuple[Stage, ...]:
+def build_stages(transcriber: Transcriber, vision: Vision) -> tuple[Stage, ...]:
     """Monta as etapas da análise, na ordem em que devem rodar."""
 
     def extract_speech(path: Path, cuts: dict) -> dict:
         return speech_metrics(cuts["duracao_s"], transcriber.transcribe(path))
 
+    def extract_hook(path: Path, speech: dict) -> dict:
+        return classify_hook(vision, ffmpeg.frames(path, FRAME_TIMES), speech)
+
     return (
         Stage("cortes", 1, _extract_cuts),
         Stage("fala", 2, extract_speech, requires="cortes"),
+        Stage("gancho", 1, extract_hook, requires="fala"),
     )
 
 
@@ -122,7 +128,7 @@ def analyze(db: Path, stages: Sequence[Stage], usernames: Collection[str] = ()) 
                 if required is None:
                     raise ffmpeg.MediaError(f"falta a etapa {stage.requires}")
                 data = stage.extract(video.file, required)
-            except (ffmpeg.MediaError, TranscriptionError) as err:
+            except (ffmpeg.MediaError, TranscriptionError, VisionError) as err:
                 yield Outcome(video, stage.name, str(err))
                 continue
             save_feature(db, video.shortcode, stage.name, stage.version, data)

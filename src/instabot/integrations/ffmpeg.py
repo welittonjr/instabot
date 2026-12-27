@@ -2,6 +2,7 @@
 
 import re
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 
 _TIMEOUT_S = 300
@@ -12,7 +13,7 @@ class MediaError(Exception):
 
 
 class ToolMissingError(Exception):
-    """O ffmpeg ou o ffprobe não está instalado."""
+    """Falta um programa ou modelo de que a análise depende."""
 
 
 def duration(path: Path) -> float:
@@ -46,6 +47,21 @@ def audio(path: Path) -> bytes | None:
         "ffmpeg", "-v", "error", "-nostdin", "-xerror", "-i", str(path),
         "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-",
     ])  # fmt: skip
+
+
+def frames(path: Path, times: Sequence[float]) -> list[bytes]:
+    """Devolve em JPEG o quadro de cada tempo; os que passam do fim do vídeo ficam de fora."""
+    images = [
+        _run_bytes([
+            "ffmpeg", "-v", "error", "-nostdin", "-ss", str(time), "-i", str(path), "-frames:v", "1",
+            "-vf", "scale=540:-2", "-c:v", "mjpeg", "-q:v", "3", "-f", "image2pipe", "-",
+        ])
+        for time in times
+    ]  # fmt: skip
+    images = [image for image in images if image]
+    if not images:
+        raise MediaError("nenhum quadro encontrado")
+    return images
 
 
 def _run(command: list[str]) -> str:

@@ -8,6 +8,7 @@ dependencies = [
     "faster-whisper>=1.2.1",
     "instaloader>=4.16.1",
     "nvidia-cublas-cu12>=12 ; sys_platform == 'linux'",
+    "requests>=2.34.2",
 ]
 
 [project.scripts]

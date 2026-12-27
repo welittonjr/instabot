@@ -74,6 +74,13 @@ SPEECH_COLUMNS = (
     Column("Primeiros 3 s", 300, _metric("texto_3s"), stretch=True),
 )
 
+HOOK_COLUMNS = (
+    *_REEL,
+    Column("Gancho", 110, _metric("tipo")),
+    Column("Texto na tela", 200, _metric("texto_na_tela")),
+    Column("Motivo", 300, _metric("motivo"), stretch=True),
+)
+
 
 class Table(ttk.Frame):
     """Tabela de reels; clicar no título de uma coluna ordena por ela."""
@@ -134,11 +141,18 @@ class StageTab(ttk.Frame):
     profile_label = "Perfil:"
 
     def __init__(
-        self, app: "App", stage: str | None, columns: Sequence[Column], action: str, hint: str, detail: bool = False
+        self,
+        app: "App",
+        stage: str | None,
+        columns: Sequence[Column],
+        action: str,
+        hint: str,
+        detail: Callable[[dict], str] | None = None,
     ) -> None:
         super().__init__(app.notebook, padding=12)
         self._app = app
         self._stage = stage
+        self._describe = detail
         self.columnconfigure(0, weight=1)
         self.rowconfigure(2, weight=1)
 
@@ -203,13 +217,13 @@ class StageTab(ttk.Frame):
     def _on_select(self) -> None:
         reel = self.table.selected()
         self.open_button.state(["!disabled" if reel and reel.file else "disabled"])
-        if self.detail is not None:
+        if self.detail is not None and self._describe is not None:
             if reel is None:
-                text = "Escolha um vídeo para ler a transcrição completa."
+                text = "Escolha um vídeo para ler o texto completo."
             elif reel.data is None:
-                text = "Este vídeo ainda não foi transcrito."
+                text = "Este vídeo ainda não passou por esta etapa."
             else:
-                text = reel.data["texto"] or "Nenhuma fala encontrada."
+                text = self._describe(reel.data)
             _set_text(self.detail, text)
 
     def _open_video(self) -> None:
@@ -299,12 +313,17 @@ class App:
         )  # fmt: skip
         self.speech = StageTab(
             self, "fala", SPEECH_COLUMNS, "Transcrever fala",
-            "Transcreve os vídeos nesta máquina. Mede antes os cortes dos que ainda não os têm.", detail=True,
+            "Transcreve os vídeos nesta máquina. Mede antes os cortes dos que ainda não os têm.",
+            lambda data: data["texto"] or "Nenhuma fala encontrada.",
         )  # fmt: skip
-        self.tabs = (self.collect, self.cuts, self.speech)
-        for tab, title in zip(self.tabs, ("1. Coletar", "2. Cortes", "3. Fala"), strict=True):
+        self.hook = StageTab(
+            self, "gancho", HOOK_COLUMNS, "Classificar ganchos",
+            "Classifica o começo dos vídeos com um modelo local. Pode errar: confira os que importam.",
+            lambda data: f"{data['tipo']}: {data['motivo']}\n\nTexto na tela: {data['texto_na_tela'] or 'nenhum'}",
+        )  # fmt: skip
+        self.tabs = (self.collect, self.cuts, self.speech, self.hook)
+        for tab, title in zip(self.tabs, ("1. Coletar", "2. Cortes", "3. Fala", "4. Gancho"), strict=True):
             self.notebook.add(tab, text=title)
-        self.notebook.add(ttk.Frame(self.notebook), text="4. Gancho (ainda não disponível)", state="disabled")
 
         self.progress = ttk.Progressbar(frame)
         self.progress.grid(row=1, column=0, sticky="ew", pady=8)

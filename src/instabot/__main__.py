@@ -7,6 +7,7 @@ from pathlib import Path
 
 from instabot.integrations.ffmpeg import ToolMissingError
 from instabot.integrations.instagram import InstagramClient, InstagramError
+from instabot.integrations.ollama import Vision
 from instabot.integrations.whisper import Transcriber
 from instabot.services.analysis import Stage, analyze, build_stages
 from instabot.services.reels import MAX_REELS, collect_reels, describe, parse_username
@@ -24,8 +25,8 @@ def username(value: str) -> str:
 
 
 def make_stages(notify: Callable[[str], None]) -> Sequence[Stage]:
-    """Monta as etapas da análise com um transcritor novo."""
-    return build_stages(Transcriber(notify))
+    """Monta as etapas da análise com os modelos locais."""
+    return build_stages(Transcriber(notify), Vision())
 
 
 def open_window(client: InstagramClient) -> None:

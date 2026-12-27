@@ -1,16 +1,14 @@
-import json
-import sqlite3
 import subprocess
 import sys
 
 import pytest
+from helpers import SILENCE, SPEECH, FakeTranscriber, FakeVision, run, saved
 
 from instabot import __main__ as cli
 from instabot.integrations import ffmpeg
 from instabot.integrations.whisper import Transcriber, Transcription, TranscriptionError, Word, join_hyphens
 from instabot.services.analysis import (
     Stage,
-    analyze,
     build_stages,
     count_pending,
     cut_metrics,
@@ -19,53 +17,10 @@ from instabot.services.analysis import (
     select_stage,
     speech_metrics,
 )
-from instabot.storage.reels import ReelRow, save_reels, set_file
-
-
-SPEECH = Transcription("en", "Stop. Now go", [Word("Stop.", 0.1, 0.4), Word("Now", 0.9, 1.0), Word("go", 3.0, 3.2)])
-SILENCE = Transcription(None, "", [])
-
-
-class FakeTranscriber:
-    def __init__(self, error=None):
-        self.error = error
-        self.calls = 0
-
-    def transcribe(self, path):
-        self.calls += 1
-        if self.error:
-            raise self.error
-        return SPEECH
-
-
-@pytest.fixture
-def db(tmp_path):
-    """Banco com a (ana), b (bia) e c (bia, não baixado)."""
-    path = tmp_path / "t.db"
-    save_reels(path, [
-        ReelRow(code, user, "2026-01-01", 1, 1, None, None, 1, None, "2026-02-01")
-        for code, user in (("a", "ana"), ("b", "bia"), ("c", "bia"))
-    ])
-    for code in "ab":
-        (tmp_path / f"{code}.mp4").touch()
-        set_file(path, code, tmp_path / f"{code}.mp4")
-    return path
 
 
 def stage(version=1, extract=lambda path, required: {"nome": path.name}):
     return Stage("cortes", version, extract)
-
-
-def run(db, stages, usernames=()):
-    return [(o.video.shortcode, o.error) for o in analyze(db, stages, usernames)]
-
-
-def saved(db):
-    conn = sqlite3.connect(db)
-    rows = {code: (version, json.loads(data)) for code, version, data in
-            conn.execute("SELECT shortcode, versao, dados FROM features")}
-    conn.close()
-    return rows
 
 
 def test_metricas_com_cortes():
@@ -128,6 +83,8 @@ def test_analisar_nao_usa_o_instagram(monkeypatch, db, capsys):
 
     monkeypatch.setattr(cli, "InstagramClient", forbidden)
     monkeypatch.setattr(cli, "DB_PATH", db)
+    monkeypatch.setattr(ffmpeg, "frames", lambda path, times: [b"jpg"])
+    monkeypatch.setattr(cli, "Vision", FakeVision)
     monkeypatch.setattr(cli, "Transcriber", lambda notify: FakeTranscriber())
     monkeypatch.setattr("sys.argv", ["instabot", "--analisar", "@Bia"])
     monkeypatch.setattr(ffmpeg, "duration", lambda path: 10.0)
@@ -168,11 +125,13 @@ def test_falha_na_fala_mantem_os_cortes(monkeypatch, db):
     monkeypatch.setattr(ffmpeg, "duration", lambda path: 10.0)
     monkeypatch.setattr(ffmpeg, "scene_changes", lambda path, threshold: [])
     broken = FakeTranscriber(TranscriptionError("sem memória"))
-    assert run(db, build_stages(broken)) == [("a", None), ("b", None), ("a", "sem memória"), ("b", "sem memória")]
+    assert run(db, build_stages(broken, FakeVision())[:2]) == [
+        ("a", None), ("b", None), ("a", "sem memória"), ("b", "sem memória"),
+    ]
     assert all("cortes" in data for _, data in saved(db).values())
     fixed = FakeTranscriber()
-    assert run(db, build_stages(fixed)) == [("a", None), ("b", None)]
-    assert run(db, build_stages(fixed)) == []
+    assert run(db, build_stages(fixed, FakeVision())[:2]) == [("a", None), ("b", None)]
+    assert run(db, build_stages(fixed, FakeVision())[:2]) == []
     assert fixed.calls == 2  # sem pendentes, nem chama o transcritor
 
 
@@ -182,7 +141,7 @@ def test_fala_exige_os_cortes(monkeypatch, db):
 
     monkeypatch.setattr(ffmpeg, "duration", broken)
     transcriber = FakeTranscriber()
-    assert run(db, build_stages(transcriber))[2:] == [("a", "falta a etapa cortes"), ("b", "falta a etapa cortes")]
+    assert run(db, build_stages(transcriber, FakeVision()))[2:4] == [("a", "falta a etapa cortes"), ("b", "falta a etapa cortes")]
     assert transcriber.calls == 0
 
 
@@ -220,9 +179,10 @@ def test_falha_na_gpu_continua_na_cpu(monkeypatch, tmp_path):
 
 
 def test_escolher_uma_etapa_inclui_a_que_ela_exige():
-    stages = build_stages(FakeTranscriber())
+    stages = build_stages(FakeTranscriber(), FakeVision())
     assert [s.name for s in select_stage(stages, "cortes")] == ["cortes"]
     assert [s.name for s in select_stage(stages, "fala")] == ["cortes", "fala"]
+    assert [s.name for s in select_stage(stages, "gancho")] == ["cortes", "fala", "gancho"]
 
 
 def test_contagem_de_pendentes(db):

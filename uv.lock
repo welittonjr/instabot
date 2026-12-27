@@ -407,6 +407,7 @@ dependencies = [
     { name = "faster-whisper" },
     { name = "instaloader" },
     { name = "nvidia-cublas-cu12", marker = "sys_platform == 'linux'" },
+    { name = "requests" },
 ]
 
 [package.dev-dependencies]
@@ -419,6 +420,7 @@ requires-dist = [
     { name = "faster-whisper", specifier = ">=1.2.1" },
     { name = "instaloader", specifier = ">=4.16.1" },
     { name = "nvidia-cublas-cu12", marker = "sys_platform == 'linux'", specifier = ">=12" },
+    { name = "requests", specifier = ">=2.34.2" },
 ]
 
 [package.metadata.requires-dev]

@@ -27,7 +27,8 @@ A janela tem uma aba por etapa:
   em **Coletar**.
 - **Cortes**: mede a duração e o ritmo de cortes dos vídeos baixados.
 - **Fala**: transcreve os vídeos. Clique em um deles para ler o texto completo.
-- **Gancho**: ainda não disponível.
+- **Gancho**: classifica como o vídeo prende a atenção nos 3 primeiros segundos (pergunta,
+  promessa, lista etc.). A classificação pode errar.
 
 Clique no título de uma coluna para ordenar. Roda uma tarefa por vez, e fechar a
 janela a interrompe; o que já foi salvo é mantido.
@@ -48,6 +49,9 @@ uv run instabot --analisar nasa     # só os de um perfil
 Mede a duração e o ritmo de cortes, transcreve a fala com o tempo de cada palavra e
 grava tudo em `data/instabot.db`. Não acessa o Instagram e pula os vídeos já
 analisados.
+
+O gancho usa um modelo local do [Ollama](https://ollama.com), que precisa estar rodando. Baixe o
+modelo uma vez com `ollama pull qwen3.5:4b` (3,3 GB). Sem o Ollama, as outras etapas funcionam.
 
 A transcrição roda na sua máquina. Na primeira vez, baixa um modelo de 1,6 GB. Usa a
 placa NVIDIA (cerca de 2 GB de memória) ou, sem ela, a CPU, mais devagar. As
@@ -78,7 +82,7 @@ instabot/
 │   ├── __main__.py     # ponto de entrada: terminal ou janela
 │   ├── handlers/       # gui.py: a janela
 │   ├── services/       # reels.py: coleta; analysis.py: análise dos vídeos
-│   ├── integrations/   # instagram.py, ffmpeg.py e whisper.py
+│   ├── integrations/   # instagram.py, ffmpeg.py, whisper.py e ollama.py
 │   ├── storage/        # números e características no SQLite
 │   ├── jobs/           # tarefas agendadas (vazio)
 │   └── config/         # configurações e segredos (vazio)
