@@ -35,16 +35,31 @@ def scene_changes(path: Path, threshold: float) -> list[float]:
     return [float(value) for value in re.findall(r"pts_time:([\d.]+)", output)]
 
 
+def audio(path: Path) -> bytes | None:
+    """Devolve o som em 16 kHz, um canal, float32; None se não houver trilha de áudio."""
+    streams = _run([
+        "ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", str(path)
+    ])  # fmt: skip
+    if not streams.strip():
+        return None
+    return _run_bytes([
+        "ffmpeg", "-v", "error", "-nostdin", "-xerror", "-i", str(path),
+        "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-",
+    ])  # fmt: skip
+
+
 def _run(command: list[str]) -> str:
+    return _run_bytes(command).decode(errors="replace")
+
+
+def _run_bytes(command: list[str]) -> bytes:
     try:
-        done = subprocess.run(
-            command, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=_TIMEOUT_S
-        )
+        done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, timeout=_TIMEOUT_S)
     except FileNotFoundError as err:
         raise ToolMissingError(f"{command[0]} não encontrado. Instale o ffmpeg.") from err
     except subprocess.TimeoutExpired as err:
         raise MediaError(f"{command[0]} passou de {_TIMEOUT_S} s") from err
     if done.returncode:
-        lines = done.stderr.strip().splitlines()
+        lines = done.stderr.decode(errors="replace").strip().splitlines()
         raise MediaError(lines[0] if lines else f"{command[0]} terminou com código {done.returncode}")
     return done.stdout

@@ -5,7 +5,9 @@ description = "Bot"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "faster-whisper>=1.2.1",
     "instaloader>=4.16.1",
+    "nvidia-cublas-cu12>=12 ; sys_platform == 'linux'",
 ]
 
 [project.scripts]

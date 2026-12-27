@@ -2,22 +2,28 @@
 
 from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 
 from instabot.integrations import ffmpeg
-from instabot.storage.features import Video, pending_videos, save_feature
+from instabot.integrations.whisper import MODEL, Transcriber, Transcription, TranscriptionError
+from instabot.storage.features import Video, load_feature, pending_videos, save_feature
 
 # Calibrados com contagem visual; veja docs/specs/02-duracao-e-cortes.md.
 # Ao mudar qualquer um, suba a versão da etapa "cortes".
 CUT_THRESHOLD = 0.13
 MIN_CUT_GAP_S = 0.3
+# Intervalo entre palavras que conta como pausa; ao mudar, suba a versão da etapa "fala".
+MIN_PAUSE_S = 0.5
 
 
 @dataclass(frozen=True)
 class Stage:
     name: str
     version: int
-    extract: Callable[[Path], dict]
+    # Recebe o vídeo e os dados da etapa indicada em requires (vazios se não houver).
+    extract: Callable[[Path, dict], dict]
+    requires: str | None = None
 
 
 @dataclass(frozen=True)
@@ -50,22 +56,52 @@ def cut_metrics(duration_s: float, cuts: Sequence[float]) -> dict:
     }
 
 
-def _extract_cuts(path: Path) -> dict:
+def speech_metrics(duration_s: float, speech: Transcription) -> dict:
+    """Calcula o ritmo da fala; sem fala, as contagens são zero."""
+    words = speech.words
+    # O arredondamento evita que 0,5 s vire 0,4999... na subtração.
+    gaps = [round(after.start - before.end, 3) for before, after in pairwise(words)]
+    return {
+        "idioma": speech.language,
+        "modelo": MODEL,
+        "texto": speech.text,
+        "palavras": [{"t": w.text, "ini": round(w.start, 3), "fim": round(w.end, 3)} for w in words],
+        "n_palavras": len(words),
+        "palavras_por_min": round(len(words) / duration_s * 60, 1),
+        "inicio_fala_s": round(words[0].start, 3) if words else None,
+        "pausas": sum(gap >= MIN_PAUSE_S for gap in gaps),
+        "texto_3s": " ".join(w.text for w in words if w.start < 3),
+    }
+
+
+def _extract_cuts(path: Path, _required: dict) -> dict:
     return cut_metrics(ffmpeg.duration(path), group_cuts(ffmpeg.scene_changes(path, CUT_THRESHOLD)))
 
 
-STAGES = (Stage("cortes", 1, _extract_cuts),)
+def build_stages(transcriber: Transcriber) -> tuple[Stage, ...]:
+    """Monta as etapas da análise, na ordem em que devem rodar."""
+
+    def extract_speech(path: Path, cuts: dict) -> dict:
+        return speech_metrics(cuts["duracao_s"], transcriber.transcribe(path))
+
+    return (
+        Stage("cortes", 1, _extract_cuts),
+        Stage("fala", 2, extract_speech, requires="cortes"),
+    )
 
 
-def analyze(db: Path, usernames: Collection[str] = (), stages: Sequence[Stage] = STAGES) -> Iterator[Outcome]:
+def analyze(db: Path, stages: Sequence[Stage], usernames: Collection[str] = ()) -> Iterator[Outcome]:
     """Executa as etapas pendentes de cada vídeo; a falha de um não impede os outros."""
     for stage in stages:
         for video in pending_videos(db, stage.name, stage.version, usernames):
             try:
                 if not video.file.is_file():
                     raise ffmpeg.MediaError(f"arquivo não encontrado: {video.file}")
-                data = stage.extract(video.file)
-            except ffmpeg.MediaError as err:
+                required = load_feature(db, video.shortcode, stage.requires) if stage.requires else {}
+                if required is None:
+                    raise ffmpeg.MediaError(f"falta a etapa {stage.requires}")
+                data = stage.extract(video.file, required)
+            except (ffmpeg.MediaError, TranscriptionError) as err:
                 yield Outcome(video, stage.name, str(err))
                 continue
             save_feature(db, video.shortcode, stage.name, stage.version, data)

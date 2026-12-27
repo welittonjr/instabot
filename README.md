@@ -37,8 +37,15 @@ uv run instabot --analisar          # todos os vídeos baixados
 uv run instabot --analisar nasa     # só os de um perfil
 ```
 
-Mede a duração e o ritmo de cortes de cada vídeo e grava em `data/instabot.db`. Não
-acessa o Instagram e pula os vídeos já analisados. A contagem de cortes é
+Mede a duração e o ritmo de cortes, transcreve a fala com o tempo de cada palavra e
+grava tudo em `data/instabot.db`. Não acessa o Instagram e pula os vídeos já
+analisados.
+
+A transcrição roda na sua máquina. Na primeira vez, baixa um modelo de 1,6 GB. Usa a
+placa NVIDIA (cerca de 2 GB de memória) ou, sem ela, a CPU, mais devagar. As
+bibliotecas da NVIDIA instaladas pelo `uv sync` somam cerca de 640 MB de download.
+
+Nomes e termos raros podem sair errados. A contagem de cortes é
 aproximada: movimentos bruscos e telas divididas podem confundi-la.
 
 ## Limitações
@@ -63,7 +70,7 @@ instabot/
 │   ├── __main__.py     # ponto de entrada: terminal ou janela
 │   ├── handlers/       # gui.py: a janela
 │   ├── services/       # reels.py: coleta; analysis.py: análise dos vídeos
-│   ├── integrations/   # instagram.py (instaloader) e ffmpeg.py
+│   ├── integrations/   # instagram.py, ffmpeg.py e whisper.py
 │   ├── storage/        # números e características no SQLite
 │   ├── jobs/           # tarefas agendadas (vazio)
 │   └── config/         # configurações e segredos (vazio)

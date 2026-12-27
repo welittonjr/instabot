@@ -16,7 +16,7 @@ O pipeline é desenvolvido por specs em `docs/specs/`. Antes de trabalhar nele, 
 uv sync                                        # cria .venv e instala o pacote (editável) + pytest
 uv run instabot                                # abre a janela
 uv run instabot nasa natgeo                    # baixa pelo terminal (acessa o Instagram)
-uv run instabot --analisar                     # mede duração e cortes dos vídeos baixados (sem rede)
+uv run instabot --analisar                     # mede cortes e transcreve a fala dos vídeos baixados
 uv run pytest                                  # todos os testes
 uv run pytest tests/unit/test_x.py::test_nome  # um único teste
 uv build                                       # gera sdist e wheel em dist/ (hatchling)
@@ -34,7 +34,7 @@ horário → jobs     ┘
 
 `__main__.py` monta as camadas: com perfis nos argumentos, chama o serviço direto; sem argumentos, abre `handlers/gui.py`. Os dois caminhos usam `collect_reels` (`services/reels.py`), que recebe os posts de `InstagramClient` (`integrations/instagram.py`) e grava em `storage/reels.py`; `describe` monta o resumo exibido pelos dois.
 
-`--analisar` usa `analyze` (`services/analysis.py`), que executa as etapas de `STAGES` nos vídeos pendentes e grava em `features`. Ao mudar o cálculo de uma etapa, suba a versão dela para reprocessar. As medições vêm de `integrations/ffmpeg.py`. As tabelas ficam em `storage/db.py`.
+`--analisar` usa `analyze` (`services/analysis.py`), que executa as etapas de `build_stages` nos vídeos pendentes e grava em `features`. Ao mudar o cálculo de uma etapa, suba a versão dela para reprocessar. As medições vêm de `integrations/ffmpeg.py` e a transcrição, de `integrations/whisper.py`, que só importa o `faster-whisper` ao transcrever e passa para a CPU se a GPU falhar. Só o primeiro download do modelo usa a rede. As tabelas ficam em `storage/db.py`.
 
 Regras de dependência entre as camadas:
 

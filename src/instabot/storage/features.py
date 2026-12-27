@@ -31,6 +31,15 @@ def pending_videos(db: Path, stage: str, version: int, usernames: Collection[str
     return [Video(shortcode, username, Path(file)) for shortcode, username, file in rows]
 
 
+def load_feature(db: Path, shortcode: str, stage: str) -> dict | None:
+    """Lê o resultado de uma etapa; None se ela ainda não foi feita."""
+    with connect(db) as conn:
+        row = conn.execute(
+            "SELECT dados FROM features WHERE shortcode = ? AND etapa = ?", (shortcode, stage)
+        ).fetchone()
+    return json.loads(row[0]) if row else None
+
+
 def save_feature(db: Path, shortcode: str, stage: str, version: int, data: dict) -> None:
     """Grava o resultado de uma etapa, no lugar do anterior."""
     now = datetime.now(UTC).isoformat(timespec="seconds")

@@ -6,7 +6,8 @@ from pathlib import Path
 
 from instabot.integrations.ffmpeg import ToolMissingError
 from instabot.integrations.instagram import InstagramClient, InstagramError
-from instabot.services.analysis import analyze
+from instabot.integrations.whisper import Transcriber
+from instabot.services.analysis import analyze, build_stages
 from instabot.services.reels import MAX_REELS, collect_reels, describe, parse_username
 
 REELS_DIR = Path("data") / "reels"
@@ -39,8 +40,9 @@ def open_window(client: InstagramClient) -> None:
 def run_analysis(usernames: list[str]) -> None:
     """Analisa os vídeos já baixados e termina com código 1 se algum falhar."""
     total = failures = 0
+    stages = build_stages(Transcriber(notify=lambda message: print(message, flush=True)))
     try:
-        for outcome in analyze(DB_PATH, usernames):
+        for outcome in analyze(DB_PATH, stages, usernames):
             total += 1
             label = f"@{outcome.video.username} {outcome.video.shortcode}: {outcome.stage}"
             if outcome.error:
